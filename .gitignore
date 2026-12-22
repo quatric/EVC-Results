@@ -1,0 +1,6 @@
+data/
+web/node_modules/
+web/dist/
+web/.astro/
+web/public/fonts/
+.DS_Store

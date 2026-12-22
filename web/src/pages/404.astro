@@ -1,0 +1,7 @@
+---
+import Base from '../layouts/Base.astro';
+import { t } from '../lib/i18n.js';
+const s = t(Astro.locals.lang);
+Astro.response.status = 404;
+---
+<Base title="404" noindex><p>404 · <a href="/">{s.home}</a></p></Base>

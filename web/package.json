@@ -1,0 +1,17 @@
+{
+  "name": "evc-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node dist/server/entry.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.2.2",
+    "@ip-location-db/geo-whois-asn-country-mmdb": "^2.3.2026061719",
+    "astro": "^7.5.3",
+    "mmdb-lib": "^3.0.5"
+  }
+}

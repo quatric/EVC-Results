@@ -1,0 +1,59 @@
+---
+// The channel's result screen: a banner and a percentage for each answer around a pie.
+import { split, percent } from '../lib/channel.js';
+import { t, unit } from '../lib/i18n.js';
+interface Props { a: number; b: number; labelA: string; labelB: string }
+const { a, b, labelA, labelB } = Astro.props;
+const { lang } = Astro.locals;
+const s = t(lang);
+const n = new Intl.NumberFormat(lang);
+const [x, y] = split(a, b);
+
+// The pie is drawn as paths: a CSS conic gradient leaves stair steps on its edges.
+// Angles run clockwise from the top. The first slice ends at 12 o'clock, so it
+// sits on the left like its banner.
+const at = (degrees: number) => {
+  const r = (degrees * Math.PI) / 180;
+  return `${(100 + 98 * Math.sin(r)).toFixed(3)} ${(100 - 98 * Math.cos(r)).toFixed(3)}`;
+};
+const sweep = x * 0.36;
+const slice = `M100 100 L${at(-sweep)} A98 98 0 ${sweep > 180 ? 1 : 0} 1 ${at(0)} Z`;
+// National and worldwide pies share a page, so each gradient needs its own name.
+const shine = `shine-${Math.random().toString(36).slice(2, 8)}`;
+---
+<div class="stage">
+  <div class="banners">
+    <div class="side one">
+      <p class="pill">{labelA}</p>
+      <p class="tally">{n.format(a)} {unit(s, a, 'vote')}</p>
+    </div>
+    <div class="side two">
+      <p class="pill">{labelB}</p>
+      <p class="tally">{n.format(b)} {unit(s, b, 'vote')}</p>
+    </div>
+  </div>
+  {a + b > 0 && (
+    <>
+      <div class="floor">
+        <div class="floor-grid">
+          <p class="share one">{percent(x)}</p>
+          <p class="share two">{percent(y)}</p>
+          <div class="pie" role="img" aria-label={`${labelA} ${percent(x)}, ${labelB} ${percent(y)}`}>
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+              <defs>
+                <linearGradient id={shine} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#fff" stop-opacity=".6" /><stop offset=".22" stop-color="#fff" stop-opacity=".3" />
+                  <stop offset=".45" stop-color="#fff" stop-opacity=".08" /><stop offset=".65" stop-color="#fff" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <circle class={x === 1000 ? 'first' : 'second'} cx="100" cy="100" r="98" />
+              {x > 0 && x < 1000 && <path class="first" d={slice} />}
+              <circle class="rim" cx="100" cy="100" r="98" fill={`url(#${shine})`} />
+            </svg>
+            <p class="grand"><strong class:list={{ long: n.format(a + b).length > 6 }}>{n.format(a + b)}</strong> <span>{unit(s, a + b, 'vote')}</span></p>
+          </div>
+        </div>
+      </div>
+    </>
+  )}
+</div>

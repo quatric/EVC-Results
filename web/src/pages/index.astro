@@ -1,0 +1,100 @@
+---
+import Base from '../layouts/Base.astro';
+import PollCard from '../components/PollCard.astro';
+import { getIndex } from '../lib/data.js';
+import { countryName, textFor } from '../lib/locale.js';
+import { t, genres, unit } from '../lib/i18n.js';
+
+const { lang, country } = Astro.locals;
+const s = t(lang);
+const index = await getIndex();
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0, 100);
+const genre = genres.indexOf(params.get('genre') ?? '');
+const scope = ['national', 'worldwide'].includes(params.get('scope') ?? '') ? params.get('scope') : '';
+
+const oldest = params.get('sort') === 'oldest';
+// A day picks the polls that were open for voting on it.
+const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date') : '';
+
+const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(lang);
+const words = fold(q).split(/\s+/).filter(Boolean);
+const matches = index.polls.filter((p) => {
+  // A search looks everywhere; browsing shows the chosen country's polls.
+  if (!words.length && !p.worldwide && p.countries.length && !p.countries.includes(country)) return false;
+  if (genre >= 0 && p.genre !== genre) return false;
+  if (date && (date < p.open.slice(0, 10) || date > p.close.slice(0, 10))) return false;
+  if (scope && (scope === 'worldwide') !== p.worldwide) return false;
+  if (!words.length) return true;
+  const text = textFor(p, lang);
+  const hay = fold(`${p.id} ${text.q} ${text.a} ${text.b}`);
+  return words.every((w) => hay.includes(w));
+});
+matches.sort((a, b) => (oldest ? 1 : -1) * (Date.parse(a.open) - Date.parse(b.open) || a.id - b.id));
+
+const size = 24;
+const pages = Math.max(1, Math.ceil(matches.length / size));
+const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('page'))) || 1));
+const pageLink = (p) => {
+  const next = new URLSearchParams(params);
+  next.set('page', String(p));
+  return `?${next}`;
+};
+// Each page and category of the list is its own address. Searches, days and the
+// reverse order repeat the same polls, so they stay out of search results.
+const own = Object.fromEntries(Object.entries({
+  genre: genre >= 0 ? genres[genre] : '',
+  scope,
+  country: params.has('country') ? String(country) : '',
+  page: page > 1 ? String(page) : '',
+}).filter(([, v]) => v));
+const title = [genre >= 0 && s[genres[genre]], page > 1 && `${s.page} ${page}`].filter(Boolean).join(' · ') || undefined;
+const home = new URL('/', Astro.site ?? Astro.url).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: s.site,
+  url: home,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: `${home}?q={search_term_string}`,
+    'query-input': 'required name=search_term_string',
+  },
+};
+---
+<Base title={title} params={own} jsonLd={jsonLd} noindex={!!(q || date || oldest)}>
+  <h1>{s.tagline}</h1>
+  <form class="filters" method="get" role="search">
+    <input type="search" name="q" value={q} placeholder={s.searchPlaceholder} aria-label={s.searchPlaceholder} />
+    <select name="genre" aria-label={s.genre}>
+      <option value="">{s.genre}: {s.all}</option>
+      {genres.map((g) => <option value={g} selected={genres[genre] === g}>{s[g]}</option>)}
+    </select>
+    <select name="scope" aria-label={s.worldwide}>
+      <option value="">{s.all}</option>
+      <option value="national" selected={scope === 'national'}>{s.national}</option>
+      <option value="worldwide" selected={scope === 'worldwide'}>{s.worldwide}</option>
+    </select>
+    <label class="date"><span>{s.date}</span><input type="date" name="date" value={date} min="2007-01-01" /></label>
+    <select name="sort" aria-label={s.sortByDate}>
+      <option value="">{s.newest}</option>
+      <option value="oldest" selected={oldest}>{s.oldest}</option>
+    </select>
+    <button>{s.search}</button>
+  </form>
+  <p class="count">{new Intl.NumberFormat(lang).format(matches.length)} {unit(s, matches.length, 'hit')}{!words.length && ` · ${countryName(country, lang)} + ${s.worldwide}`}</p>
+  {matches.length ? (
+    <ul class="cards">{matches.slice((page - 1) * size, page * size).map((p) => <PollCard poll={p} />)}</ul>
+  ) : <p>{s.noPolls}</p>}
+  {pages > 1 && (
+    <nav class="pager">
+      {page > 1 ? <a href={pageLink(page - 1)} rel="prev">← {s.prev}</a> : <span></span>}
+      <span>{s.page} {page} / {pages}</span>
+      {page < pages ? <a href={pageLink(page + 1)} rel="next">{s.next} →</a> : <span></span>}
+    </nav>
+  )}
+</Base>
+<script>
+  document.querySelectorAll<HTMLSelectElement | HTMLInputElement>('.filters [name="sort"], .filters [name="date"]').forEach((el) =>
+    el.addEventListener('change', () => el.form?.requestSubmit()));
+</script>

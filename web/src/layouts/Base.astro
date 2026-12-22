@@ -1,0 +1,130 @@
+---
+import { LANGS, countryName, flag } from '../lib/locale.js';
+import { t } from '../lib/i18n.js';
+import { getIndex } from '../lib/data.js';
+import '../assets/site.css';
+
+// `params` are the query values that make this a different page; `langs` the
+// languages its content exists in.
+interface Props { title?: string; description?: string; jsonLd?: object; noindex?: boolean; params?: Record<string, string>; langs?: string[]; embed?: string; card?: 'summary' | 'summary_large_image' }
+const { lang, country } = Astro.locals;
+const s = t(lang);
+const { title, description = s.tagline, jsonLd, noindex, params = {}, langs = Object.keys(LANGS), embed, card = 'summary_large_image' } = Astro.props;
+const fullTitle = title ? `${title} · ${s.site}` : `${s.site} · ${s.tagline}`;
+const site = Astro.site ?? Astro.url;
+// The bare address picks a language for the visitor; ?lang= pins one. A page is
+// canonical at whichever of those it was asked for.
+const link = (code) => {
+  const url = new URL(Astro.url.pathname, site);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  if (code) url.searchParams.set('lang', code);
+  return url.href;
+};
+const asked = Astro.url.searchParams.get('lang');
+const canonical = link(asked && langs.includes(asked) ? asked : null);
+const { countries } = await getIndex();
+const options = countries.map((c) => [c, countryName(c, lang)]).sort((a, b) => a[1].localeCompare(b[1], lang));
+// Keep the current page and filters when the selectors change.
+const kept = [...Astro.url.searchParams].filter(([k]) => !['lang', 'country', 'page', 'save'].includes(k));
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  {noindex && <meta name="robots" content="noindex, follow" />}
+  <link rel="canonical" href={canonical} />
+  {langs.map((code) => <link rel="alternate" hreflang={code} href={link(code)} />)}
+  <link rel="alternate" hreflang="x-default" href={link()} />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
+  <link rel="preload" href="/fonts/rodin-DB.woff2" as="font" type="font/woff2" crossorigin />
+  <meta name="theme-color" content="#14e0fb" />
+  <script is:inline>
+    // Follow the system theme until the button picks the other one. Runs before paint.
+    (() => {
+      const system = matchMedia('(prefers-color-scheme: dark)');
+      const preferred = () => (system.matches ? 'dark' : 'light');
+      let choice;
+      try { choice = localStorage.getItem('theme'); } catch {}
+      const apply = () => {
+        const theme = choice || preferred();
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#10bcda' : '#14e0fb';
+        document.querySelector('.theme')?.setAttribute('aria-pressed', String(theme === 'dark'));
+      };
+      apply();
+      system.addEventListener('change', apply);
+      document.addEventListener('DOMContentLoaded', apply);
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.theme')) return;
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        // Picking the system's own theme goes back to following it.
+        choice = next === preferred() ? null : next;
+        try { choice ? localStorage.setItem('theme', choice) : localStorage.removeItem('theme'); } catch {}
+        apply();
+      });
+    })();
+  </script>
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content={s.site} />
+  <meta property="og:title" content={fullTitle} />
+  <meta property="og:description" content={embed ?? description} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:image" content={new URL('/og.jpg', site).href} />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="720" />
+  <meta name="twitter:card" content={card} />
+  <meta name="twitter:title" content={fullTitle} />
+  <meta name="twitter:description" content={embed ?? description} />
+  {jsonLd && <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" width="36" height="36" /><span>{s.site}</span></a>
+    <div class="controls">
+    <form class="locale" method="get">
+      {/* Only a choice made here is remembered; links and the poll country menu are not. */}
+      <input type="hidden" name="save" value="1" />
+      {kept.map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+      <label><span class="sr">{s.country}</span>
+        <select name="country">
+          {options.map(([code, name]) => <option value={code} selected={code === country}>{flag(code)} {name}</option>)}
+        </select>
+      </label>
+      <label><span class="sr">{s.language}</span>
+        <select name="lang">
+          {Object.entries(LANGS).map(([code, name]) => <option value={code} selected={code === lang}>{name}</option>)}
+        </select>
+      </label>
+      <noscript><button>OK</button></noscript>
+    </form>
+    <button type="button" class="theme" aria-label={s.darkMode} title={s.darkMode}></button>
+    </div>
+  </header>
+  <main><slot /></main>
+  <footer>
+    <p>{s.unofficial}</p>
+  </footer>
+  <script>
+    document.querySelectorAll('.locale select').forEach((el) =>
+      el.addEventListener('change', () => el.closest('form')?.requestSubmit()));
+  </script>
+  <script>
+    // Shrink an answer until its longest word fits its box, instead of cutting it off.
+    const boxes = document.querySelectorAll<HTMLElement>('.answers span, .answers button, .pill, .gauge .head-row b, .gauge .head-row span');
+    const fit = () => boxes.forEach((el) => {
+      el.style.fontSize = '';
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      el.style.overflowWrap = '';
+      while (el.clientWidth && el.scrollWidth > el.clientWidth && size > 13) el.style.fontSize = `${(size -= 1)}px`;
+      // Past that size a very long word breaks instead.
+      if (el.scrollWidth > el.clientWidth) el.style.overflowWrap = 'anywhere';
+    });
+    document.fonts.ready.then(fit);
+    addEventListener('resize', fit);
+  </script>
+</body>
+</html>

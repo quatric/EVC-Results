@@ -1,0 +1,81 @@
+---
+// The channel's "Detailed Results" box: results by gender and accuracy.
+import { split, percent } from '../lib/channel.js';
+import { t, unit } from '../lib/i18n.js';
+type Pair = [number, number];
+interface Props { labelA: string; labelB: string; male: Pair; female: Pair; accuracy: number | null; accuracyLabel: string; predictions: Pair }
+const { labelA, labelB, male, female, accuracy, accuracyLabel, predictions } = Astro.props;
+const { lang } = Astro.locals;
+const s = t(lang);
+const n = new Intl.NumberFormat(lang);
+// What a bar says under the pointer: the side there, then the bar's total.
+const counted = (label: string, count: number, word: string) => `${label}: ${n.format(count)} ${unit(s, count, word)}`;
+const hover = (left: [string, number], right: [string, number], word: string, at: number) => ({
+  'data-left': counted(left[0], left[1], word),
+  'data-right': counted(right[0], right[1], word),
+  'data-total': counted(s.total, left[1] + right[1], word),
+  'data-at': at / 1000,
+  tabindex: 0,
+});
+// The filled part of the accuracy bar is whoever named the winning side.
+const won = male[0] + female[0] > male[1] + female[1] ? 0 : 1;
+const answers = [labelA, labelB];
+const rows = ([[s.male, male], [s.female, female]] as const).map(([name, [a, b]]) => ({ name, a, b, p: split(a, b) }));
+---
+<div class="detail">
+  <h3>{s.detail}</h3>
+  <h4>{s.byGender}</h4>
+  {rows.map(({ name, a, b, p }) => (
+    <div class="gauge">
+      <p class="head-row">
+        <b class="one">{percent(p[0])}</b>
+        <span>{name}</span>
+        <b class="two">{percent(p[1])}</b>
+      </p>
+      <div class:list={['bar', { empty: a + b === 0 }]} role="img" aria-label={`${name}: ${labelA} ${n.format(a)} (${percent(p[0])}), ${labelB} ${n.format(b)} (${percent(p[1])})`} {...hover([labelA, a], [labelB, b], 'vote', p[0])}>
+        <div style={`width:${p[0] / 10}%`}></div>
+      </div>
+    </div>
+  ))}
+  {accuracy !== null && (
+    <div class="gauge accuracy">
+      <p class="head-row"><span>{accuracyLabel}</span><b>{percent(accuracy)}</b></p>
+      <div class="bar" role="meter" aria-label={accuracyLabel} aria-valuemin="0" aria-valuemax="100" aria-valuenow={accuracy / 10}
+        {...hover([answers[won], predictions[won]], [answers[1 - won], predictions[1 - won]], 'prediction', accuracy)}>
+        <div style={`width:${accuracy / 10}%`}></div>
+      </div>
+    </div>
+  )}
+</div>
+<script>
+  const tip = Object.assign(document.createElement('div'), { className: 'tip bar-tip', hidden: true });
+  document.body.append(tip);
+  const hide = () => (tip.hidden = true);
+  const show = (bar: HTMLElement, lines: string[], x: number, y: number) => {
+    tip.replaceChildren(...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+    tip.hidden = false;
+    tip.style.left = `${Math.max(4, Math.min(x - tip.offsetWidth / 2, document.documentElement.clientWidth - tip.offsetWidth - 4))}px`;
+    tip.style.top = `${y - tip.offsetHeight - 8}px`;
+  };
+  document.querySelectorAll<HTMLElement>('.bar[data-total]').forEach((bar) => {
+    const { left, right, total, at, extra } = bar.dataset as Record<string, string>;
+    const tail = extra ? [total, extra] : [total];
+    const point = (e: PointerEvent) => {
+      const box = bar.getBoundingClientRect();
+      show(bar, [(e.clientX - box.left) / box.width < Number(at) ? left : right, ...tail], e.clientX, box.top);
+    };
+    bar.addEventListener('pointermove', point);
+    bar.addEventListener('pointerdown', point);
+    bar.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && hide());
+    // Keyboard users have no position in the bar, so they get both sides.
+    bar.addEventListener('focus', () => {
+      if (!bar.matches(':focus-visible')) return;
+      const box = bar.getBoundingClientRect();
+      show(bar, [left, right, ...tail], box.left + box.width / 2, box.top);
+    });
+    bar.addEventListener('blur', hide);
+  });
+  // A tap leaves the tip up until the next tap elsewhere or a scroll.
+  addEventListener('pointerdown', (e) => !(e.target as Element).closest('.bar[data-total]') && hide());
+  addEventListener('scroll', hide, { passive: true });
+</script>

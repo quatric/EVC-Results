@@ -1,0 +1,30 @@
+---
+import { textFor, textLang } from '../lib/locale.js';
+import { t, genres, unit } from '../lib/i18n.js';
+interface Props { poll: any }
+const { poll } = Astro.props;
+const { lang } = Astro.locals;
+const s = t(lang);
+const text = textFor(poll, lang);
+const open = Date.parse(poll.close) > Date.now();
+const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(poll.open));
+// Counts for the whole world, or for the visitor's country on a national poll.
+const totals = poll.worldwide ? poll.worldTotals : poll.nationalTotals?.[Astro.locals.country];
+const counted = totals && totals[0] + totals[1] > 0 ? totals : null;
+const n = new Intl.NumberFormat(lang);
+---
+<li class="card">
+  <a href={`/poll/${poll.id}`}>
+    <p class="meta">
+      <span class="tag">{s[genres[poll.genre]] ?? poll.genre}</span>
+      <span>{poll.worldwide ? `🌐 ${s.worldwide}` : s.national}</span>
+      <time datetime={poll.open}>{date}</time>
+      {open && <span class="tag open">{s.open}</span>}
+    </p>
+    <h2 lang={textLang(poll, lang)}>{text.q}</h2>
+    <p class="answers"><span class="one">{text.a}</span><span class="two">{text.b}</span></p>
+    {counted && (
+      <p class="shares">{counted.map((v: number, i: number) => <b class={i ? 'two' : 'one'}>{n.format(v)} {unit(s, v, 'vote')}</b>)}</p>
+    )}
+  </a>
+</li>

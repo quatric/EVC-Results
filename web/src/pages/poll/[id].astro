@@ -1,0 +1,260 @@
+---
+import Base from '../../layouts/Base.astro';
+import Stage from '../../components/Stage.astro';
+import Detail from '../../components/Detail.astro';
+import RegionMap from '../../components/RegionMap.astro';
+import { getIndex, getPoll } from '../../lib/data.js';
+import { split, percent, author } from '../../lib/channel.js';
+import { countryName, flag, textFor, textLang, isoOf, LANGS } from '../../lib/locale.js';
+import { t, genres, unit } from '../../lib/i18n.js';
+
+const { lang } = Astro.locals;
+const s = t(lang);
+const poll = await getPoll(Astro.params.id);
+if (!poll) Astro.response.status = 404;
+const index = await getIndex();
+const text = poll && textFor(poll, lang);
+const n = new Intl.NumberFormat(lang);
+const day = (v) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(v));
+
+// Show the visitor's country when the poll ran there, otherwise one where it did.
+const available = poll ? Object.keys(poll.national).map(Number).sort((a, b) => a - b) : [];
+const country = available.includes(Astro.locals.country) ? Astro.locals.country : available[0];
+const national = country !== undefined ? poll.national[country] : null;
+const world = poll?.world;
+const sum = (a, b) => [a[0] + b[0], a[1] + b[1]];
+
+// Share of predictions that named the winning side; none for a tied vote.
+const accuracy = (votes, predictions) => {
+  if (predictions[0] + predictions[1] === 0 || votes[0] === votes[1]) return null;
+  return split(...predictions)[votes[0] > votes[1] ? 0 : 1];
+};
+
+const sections = [
+  national && { key: 'nat', title: `${flag(country)} ${countryName(country, lang)}`, r: national },
+  world && { key: 'world', title: `🌐 ${s.worldResults}`, r: world },
+].filter(Boolean);
+
+const countries = (world?.countries ?? [])
+  .map((c) => ({ ...c, name: c.names[lang] ?? c.names.en ?? Object.values(c.names)[0] ?? '?' }))
+  .sort((a, b) => a.name.localeCompare(b.name, lang));
+// In a worldwide poll people predict the worldwide winner, so that is the answer
+// each country's predictions are scored against. Ties have no winner.
+const worldVotes = world ? sum(world.male, world.female) : [0, 0];
+const winner = worldVotes[0] === worldVotes[1] ? null : worldVotes[0] > worldVotes[1] ? 0 : 1;
+const scored = winner === null ? [] : countries
+  .filter((c) => c.predictions && c.predictions[0] + c.predictions[1] > 0)
+  .map((c) => ({ name: c.name, votes: c.votes, predictions: c.predictions!, share: split(...c.predictions!)[winner] }));
+// What the sort menu orders each row by; countries without predictions go last.
+const keys = (c: { name: string; votes: [number, number] }) => ({
+  'data-name': countries.findIndex((x) => x.name === c.name),
+  'data-result': split(...c.votes)[0],
+  'data-second': split(...c.votes)[1],
+  'data-accuracy': scored.find((x) => x.name === c.name)?.share ?? -1,
+});
+const hereName = isoOf(Astro.locals.country) && countryName(Astro.locals.country, 'en');
+
+// ?country= on a poll that ran in several countries is that country's own page.
+const asked = Number(Astro.url.searchParams.get('country'));
+const own = available.length > 1 && available.includes(asked) ? asked : null;
+
+// One plain sentence per result, for readers and search snippets.
+const oneLine = (v: string) => v.replace(/\s+/g, ' ').trim();
+const summarise = (place: string, votes: [number, number]) => {
+  const [a, b] = split(...votes);
+  const values: Record<string, string> = {
+    place, date: day(poll.open), a: oneLine(text.a), b: oneLine(text.b),
+    pa: percent(a), pb: percent(b), n: n.format(votes[0] + votes[1]),
+  };
+  return s.summary.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+};
+const summaries = !poll ? [] : [
+  national && { key: 'nat', place: countryName(country, lang), votes: sum(national.male, national.female) },
+  world && { key: 'world', place: s.worldwide, votes: sum(world.male, world.female) },
+].filter((v) => v && v.votes[0] + v.votes[1] > 0).map((v) => ({ key: v.key, votes: v.votes, line: summarise(v.place, v.votes) }));
+const main = summaries.find((v) => v.key === (own ? 'nat' : 'world')) ?? summaries[0];
+
+
+// What a link preview shows: the result itself, one fact per line.
+const card = () => {
+  if (!poll) return s.noPolls;
+  const head = (place: string) => `${place} · ${day(poll.open)}`;
+  if (!main) {
+    const state = Date.parse(poll.close) > Date.now() ? s.open : s.unavailable;
+    return [head(poll.worldwide ? s.worldwide : s.national), `${oneLine(text.a)} / ${oneLine(text.b)}`, state].join('\n');
+  }
+  const r = main.key === 'nat' ? national! : world!;
+  const total = main.votes[0] + main.votes[1];
+  const shares = split(...main.votes);
+  const predicted = r.predictions[0] + r.predictions[1];
+  const right = accuracy(main.votes, r.predictions);
+  return [
+    head(main.key === 'nat' ? countryName(country, lang) : s.worldwide),
+    ...[text.a, text.b].map((answer, i) => `${oneLine(answer)}: ${n.format(main.votes[i])} ${unit(s, main.votes[i], 'vote')} (${percent(shares[i])})`),
+    `${s.total}: ${n.format(total)} ${unit(s, total, 'vote')}`,
+    predicted > 0 && `${s.predictions}: ${n.format(predicted)}`,
+    right !== null && `${main.key === 'nat' ? s.nationalAccuracy : s.worldAccuracy}: ${percent(right)}`,
+  ].filter(Boolean).join('\n');
+};
+const spoken = poll ? textLang(poll, lang) : lang;
+const langs = poll ? Object.keys(LANGS).filter((code) => poll.text[code]) : [];
+const title = poll ? oneLine(text.q) + (own ? ` (${countryName(own, lang)})` : '') : '404';
+const description = !poll ? s.noPolls : `${oneLine(text.q)} ${main?.line ?? `${oneLine(text.a)} / ${oneLine(text.b)} (${day(poll.open)})`}`;
+const jsonLd = poll ? {
+  '@context': 'https://schema.org',
+  '@type': 'Question',
+  name: oneLine(text.q),
+  text: description,
+  inLanguage: spoken,
+  dateCreated: poll.open,
+  answerCount: 2,
+  suggestedAnswer: [text.a, text.b].map((answer, i) => ({ '@type': 'Answer', text: answer, ...(main && { upvoteCount: main.votes[i] }) })),
+} : undefined;
+---
+<Base title={title} description={description} embed={card()} card="summary" jsonLd={jsonLd} noindex={!poll} langs={langs} params={own ? { country: String(own) } : {}}>
+  {!poll ? <p>{s.noPolls} <a href="/">{s.home}</a></p> : (
+    <article>
+      <p class="meta">
+        <span class="tag">{s[genres[poll.genre]] ?? poll.genre}</span>
+        <span>{poll.worldwide ? `🌐 ${s.worldwide}` : s.national}</span>
+        <time datetime={poll.open}>{day(poll.open)} - {day(poll.close)}</time>
+        <span>#{poll.id}</span>
+        {Date.parse(poll.close) > Date.now() && <span class="tag open">{s.open}</span>}
+      </p>
+      <p class="source">{s.questionBy.replace('{name}', author(poll.open))}</p>
+      <h1 class="question" lang={spoken}>{text.q}</h1>
+      {!sections.length && (
+        <>
+          <p class="answers big"><span class="one">{text.a}</span><span class="two">{text.b}</span></p>
+          <p>{Date.parse(poll.close) > Date.now() ? s.noResults : s.unavailable}</p>
+        </>
+      )}
+
+      {sections.map(({ key, title, r }) => {
+        const votes = sum(r.male, r.female);
+        const right = accuracy(votes, r.predictions);
+        const predicted = r.predictions[0] + r.predictions[1];
+        return (
+          <section class="panel screen">
+            <div class="head">
+              <h2>{title}</h2>
+              {predicted > 0 && (
+                <p class="corner">
+                  <span>{s.predictions}</span> <strong>{n.format(predicted)}</strong>
+                </p>
+              )}
+            </div>
+            {key === 'nat' && available.length > 1 && (
+              <form class="country-pick" method="get">
+                {Astro.url.searchParams.has('lang') && <input type="hidden" name="lang" value={lang} />}
+                <select name="country" aria-label={s.country}>
+                  {available.map((c) => [c, countryName(c, lang)] as const).sort((a, b) => a[1].localeCompare(b[1], lang))
+                    .map(([c, name]) => <option value={c} selected={c === country}>{flag(c)} {name}</option>)}
+                </select>
+                <noscript><button>OK</button></noscript>
+              </form>
+            )}
+            <Stage a={votes[0]} b={votes[1]} labelA={text.a} labelB={text.b} />
+            <Detail labelA={text.a} labelB={text.b} male={r.male} female={r.female}
+              accuracy={right} predictions={r.predictions} accuracyLabel={key === 'nat' ? s.nationalAccuracy : s.worldAccuracy} />
+          </section>
+        );
+      })}
+
+      {national && (
+        <section class="panel">
+          <h2>{s.byRegion}</h2>
+          {Object.keys(national.regions).length ? (
+            <RegionMap code={country} regions={national.regions} labelA={text.a} labelB={text.b} hasMap={index.maps.includes(country)} />
+          ) : <p>{s.noRegional}</p>}
+        </section>
+      )}
+
+      {countries.length > 0 && (
+        <section class="panel">
+          {/* The channel's "Results by Country" box. */}
+          <div class="detail">
+            <h2>{s.byCountry}</h2>
+            <p class="answers banner">
+              <button type="button" class="one" data-sort="result">{text.a}</button>
+              <button type="button" class="two" data-sort="second">{text.b}</button>
+            </p>
+            <p class="order">
+              <select aria-label={s.sortBy}>
+                <option value="name">{s.country} (A-Z)</option>
+                <option value="result">{text.a} (%)</option>
+                <option value="second">{text.b} (%)</option>
+                {scored.length > 0 && <option value="accuracy">{s.accuracy}</option>}
+              </select>
+            </p>
+            <div class="countries by-votes">
+              {countries.map((c) => {
+                const p = split(c.votes[0], c.votes[1]);
+                const total = c.votes[0] + c.votes[1];
+                const extra = c.male && c.female
+                  ? `♂ ${n.format(c.male[0] + c.male[1])} · ♀ ${n.format(c.female[0] + c.female[1])}`
+                  : c.predictions ? `${s.predictions}: ${n.format(c.predictions[0])} / ${n.format(c.predictions[1])}` : undefined;
+                return (
+                  <div class:list={['gauge', { here: c.names.en === hereName }]} {...keys(c)}>
+                    <p class="head-row"><span>{c.name}</span></p>
+                    <div class:list={['bar', { empty: total === 0 }]} tabindex="0" role="img"
+                      aria-label={`${c.name}: ${text.a} ${n.format(c.votes[0])} (${percent(p[0])}), ${text.b} ${n.format(c.votes[1])} (${percent(p[1])})`}
+                      data-left={`${text.a}: ${n.format(c.votes[0])} ${unit(s, c.votes[0], 'vote')} (${percent(p[0])})`}
+                      data-right={`${text.b}: ${n.format(c.votes[1])} ${unit(s, c.votes[1], 'vote')} (${percent(p[1])})`}
+                      data-total={`${s.total}: ${n.format(total)} ${unit(s, total, 'vote')}`} data-extra={extra} data-at={p[0] / 1000}>
+                      <div style={`width:${p[0] / 10}%`}></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {scored.length > 0 && (
+              <div class="countries by-accuracy">
+                {scored.map((c) => (
+                  <div class="gauge accuracy" {...keys(c)}>
+                    <p class="head-row"><span>{c.name}</span><b>{percent(c.share)}</b></p>
+                    <div class="bar" tabindex="0" role="meter" aria-label={c.name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={c.share / 10}
+                      data-left={`${winner ? text.b : text.a}: ${n.format(c.predictions[winner!])} ${unit(s, c.predictions[winner!], 'prediction')}`}
+                      data-right={`${winner ? text.a : text.b}: ${n.format(c.predictions[1 - winner!])} ${unit(s, c.predictions[1 - winner!], 'prediction')}`}
+                      data-total={`${s.total}: ${n.format(c.predictions[0] + c.predictions[1])} ${unit(s, c.predictions[0] + c.predictions[1], 'prediction')}`}
+                      data-at={c.share / 1000}>
+                      <div style={`width:${c.share / 10}%`}></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+      {summaries.length > 0 && <p class="summary">{summaries.map((v) => v.line).join(' ')}</p>}
+    </article>
+  )}
+</Base>
+<script>
+  // Highest first for percentages, then by name; the name key is already A to Z.
+  document.querySelectorAll<HTMLSelectElement>('.order select').forEach((select) => {
+    const sort = () => {
+      const by = select.value;
+      select.closest<HTMLElement>('.detail')!.dataset.view = by;
+      select.closest('.detail')!.querySelectorAll('.countries').forEach((list) => {
+        list.append(...[...list.children as HTMLCollectionOf<HTMLElement>].sort((a, b) =>
+          (by === 'name' ? 0 : Number(b.dataset[by]) - Number(a.dataset[by])) || Number(a.dataset.name) - Number(b.dataset.name)));
+        list.scrollTop = 0;
+      });
+    };
+    select.addEventListener('change', sort);
+    // Clicking an answer sorts by it.
+    select.closest('.detail')!.querySelectorAll<HTMLButtonElement>('button[data-sort]').forEach((button) =>
+      button.addEventListener('click', () => {
+        select.value = button.dataset.sort!;
+        sort();
+      }));
+    // A reload can restore the menu's last choice before this runs.
+    sort();
+  });
+</script>
+<script>
+  document.querySelector<HTMLSelectElement>('.country-pick select')?.addEventListener('change', (e) =>
+    (e.target as HTMLSelectElement).form?.requestSubmit());
+</script>
