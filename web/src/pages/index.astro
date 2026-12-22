@@ -71,7 +71,7 @@ const jsonLd = {
       {genres.map((g) => <option value={g} selected={genres[genre] === g}>{s[g]}</option>)}
     </select>
     <select name="scope" aria-label={s.worldwide}>
-      <option value="">{s.all}</option>
+      <option value="">{s.region}: {s.all}</option>
       <option value="national" selected={scope === 'national'}>{s.national}</option>
       <option value="worldwide" selected={scope === 'worldwide'}>{s.worldwide}</option>
     </select>

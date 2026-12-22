@@ -35,7 +35,7 @@ poll's full results. The site serves them at `/api/polls.json` and
 ## Limits
 
 - Nintendo shuffles its regional rows and identifies each by a point on the map.
-  Both services publish the same maps, for 14 countries. For the other 19 the
+  Both services publish the same maps, for 14 countries. For the other 20 the
   rows carry nothing to identify them, so only WiiLink's (which are in region
   order) can be shown.
 - Chile has a map, but Nintendo's rows for it carry no points either.
