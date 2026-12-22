@@ -234,3 +234,5 @@ button:not(.sort, .answers button):hover, .pager a:hover { filter: brightness(1.
 .tag { background: var(--gloss), #14e0fb; }
 :root[data-theme="dark"] .tag:not(.open) { background: var(--gloss), #10bcda; }
 .tag.open { background: linear-gradient(#ffdc4a, #fbc314 50%, #f3ac00); text-shadow: 0 1px 1px #a86400; }
+/* The pie sits midway between the vote rules above and the box below. */
+.floor { margin-top: 1.5rem; }
