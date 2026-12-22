@@ -236,3 +236,7 @@ button:not(.sort, .answers button):hover, .pager a:hover { filter: brightness(1.
 .tag.open { background: linear-gradient(#ffdc4a, #fbc314 50%, #f3ac00); text-shadow: 0 1px 1px #a86400; }
 /* The pie sits midway between the vote rules above and the box below. */
 .floor { margin-top: 1.5rem; }
+/* Equal side columns keep the page count centred with one button or two. */
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; }
+.pager > :first-child { justify-self: start; }
+.pager > :last-child { justify-self: end; }
