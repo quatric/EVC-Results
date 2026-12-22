@@ -135,16 +135,9 @@ const jsonLd = poll ? {
         const right = accuracy(votes, r.predictions);
         const predicted = r.predictions[0] + r.predictions[1];
         return (
-          <section class="panel screen">
-            <div class="head">
-              <h2>{title}</h2>
-              {predicted > 0 && (
-                <p class="corner">
-                  <span>{s.predictions}</span> <strong>{n.format(predicted)}</strong>
-                </p>
-              )}
-            </div>
-            {key === 'nat' && available.length > 1 && (
+          <section class="panel screen" aria-label={title}>
+            {key === 'world' && <h2>{title}</h2>}
+            {key === 'nat' && available.length > 0 && (
               <form class="country-pick" method="get">
                 {Astro.url.searchParams.has('lang') && <input type="hidden" name="lang" value={lang} />}
                 <select name="country" aria-label={s.country}>
@@ -155,6 +148,11 @@ const jsonLd = poll ? {
               </form>
             )}
             <Stage a={votes[0]} b={votes[1]} labelA={text.a} labelB={text.b} />
+            {predicted > 0 && (
+              <p class="predictions">
+                <span>{s.predictions}</span> <strong>{n.format(predicted)}</strong>
+              </p>
+            )}
             <Detail labelA={text.a} labelB={text.b} male={r.male} female={r.female}
               accuracy={right} predictions={r.predictions} accuracyLabel={key === 'nat' ? s.nationalAccuracy : s.worldAccuracy} />
           </section>

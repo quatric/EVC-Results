@@ -190,7 +190,7 @@ const strings = {
   "site": "Résultats Chaîne Votes",
   "tagline": "Tous les sondages et résultats de la chaîne Votes",
   "search": "Rechercher",
-  "searchPlaceholder": "Chercher une question ou une réponse",
+  "searchPlaceholder": "Chercher des questions",
   "country": "Pays",
   "language": "Langue",
   "darkMode": "Mode sombre",
