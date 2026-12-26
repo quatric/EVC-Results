@@ -68,3 +68,7 @@ or point `GEOIP_DB` at another `.mmdb`). CDN country headers win. Behind a
 reverse proxy, pass `X-Forwarded-For` or `X-Real-IP`. A choice made in the
 header selectors always wins. The theme follows the system until the header
 button picks the other one.
+
+---
+
+More open-source projects from [quatric software](https://quatricsoftware.com/).
