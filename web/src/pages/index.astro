@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import PollCard from '../components/PollCard.astro';
 import { getIndex } from '../lib/data.js';
-import { countryName, textFor } from '../lib/locale.js';
+import { countryName, textFor, unrepeated } from '../lib/locale.js';
 import { t, genres, unit } from '../lib/i18n.js';
 
 const { lang, country } = Astro.locals;
@@ -19,18 +19,22 @@ const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('
 
 const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(lang);
 const words = fold(q).split(/\s+/).filter(Boolean);
-const matches = index.polls.filter((p) => {
+let matches = index.polls.filter((p) => {
   // A search looks everywhere; browsing shows the chosen country's polls.
   if (!words.length && !p.worldwide && p.countries.length && !p.countries.includes(country)) return false;
   if (genre >= 0 && p.genre !== genre) return false;
   if (date && (date < p.open.slice(0, 10) || date > p.close.slice(0, 10))) return false;
   if (scope && (scope === 'worldwide') !== p.worldwide) return false;
   if (!words.length) return true;
+  // Only the chosen language (English by default), or every translation shows up.
+  if (!p.text[lang] && q !== String(p.id)) return false;
   const text = textFor(p, lang);
   const hay = fold(`${p.id} ${text.q} ${text.a} ${text.b}`);
   return words.every((w) => hay.includes(w));
 });
 matches.sort((a, b) => (oldest ? 1 : -1) * (Date.parse(a.open) - Date.parse(b.open) || a.id - b.id));
+
+if (words.length) matches = unrepeated(matches, lang, country);
 
 const size = 24;
 const pages = Math.max(1, Math.ceil(matches.length / size));

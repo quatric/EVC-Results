@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../src/lib/locale.js', import.meta.url), 'u
   /import (\w+) from '\.\.\/assets\/(\w+)\.json';/g,
   (_, name, file) => `const ${name} = ${readFileSync(new URL(`../src/assets/${file}.json`, import.meta.url), 'utf8')};`,
 );
-const { detect, isoOf, textLang } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+const { detect, isoOf, textLang, unrepeated } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 
 const available = [1, 10, 16, 18, 20, 21, 22, 25, 30, 36, 40, 42, 49, 52, 65, 66, 67, 74, 76, 77, 78, 79, 82, 83, 88, 94, 95, 96, 98, 105, 107, 108, 110];
 const request = (accept, query = '', cookies = {}, geo = null) => ({
@@ -50,4 +50,10 @@ test('the text is labelled with the language it is really in', () => {
 test('a browser region after a script subtag still picks the country', () => {
   const got = detect({ query: new URLSearchParams(), cookies: { get() {} }, headers: new Headers({ 'accept-language': 'zh-Hant-JP' }) }, [1, 49]);
   assert.equal(got.country, 1);
+});
+
+test('search drops the same round asked of other countries', () => {
+  const poll = (id, open, countries, q = 'Jam?') => ({ id, open, countries, worldwide: false, text: { en: { q, a: 'Yes', b: 'No' } } });
+  const polls = [poll(1, '2010-09-07', [1]), poll(2, '2010-09-06', [49], 'jam ?'), poll(3, '2010-09-06', [2]), poll(4, '2012-01-01', [1])];
+  assert.deepEqual(unrepeated(polls, 'en', 49).map((p) => p.id), [2, 4]);
 });

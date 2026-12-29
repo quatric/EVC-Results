@@ -86,3 +86,25 @@ export const textFor = (poll, lang) => poll.text[lang] ?? poll.text.en ?? Object
 
 /** The language textFor() actually gives, so the page can label it. */
 export const textLang = (poll, lang) => (poll.text[lang] ? lang : poll.text.en ? 'en' : Object.keys(poll.text)[0]);
+
+/**
+ * Drop search repeats: one round often put the same question to several groups
+ * of countries as separate polls. The visitor's country's copy is kept when
+ * there is one. The same words more than a week apart are a new vote.
+ * The polls must be in date order.
+ */
+export function unrepeated(polls, lang, country) {
+  const kept = [];
+  const last = new Map();
+  for (const poll of polls) {
+    const { q, a, b } = textFor(poll, lang);
+    const key = `${poll.worldwide}|${[q, a, b].map((v) => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('|')}`;
+    const i = last.get(key);
+    if (i !== undefined && Math.abs(Date.parse(poll.open) - Date.parse(kept[i].open)) <= 7 * 86400000) {
+      if (poll.countries?.includes(country) && !kept[i].countries?.includes(country)) kept[i] = poll;
+    } else {
+      last.set(key, kept.push(poll) - 1);
+    }
+  }
+  return kept;
+}
