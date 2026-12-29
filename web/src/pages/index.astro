@@ -15,7 +15,9 @@ const scope = ['national', 'worldwide'].includes(params.get('scope') ?? '') ? pa
 
 const oldest = params.get('sort') === 'oldest';
 // A day picks the polls that were open for voting on it.
-const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date') : '';
+const rawDate = params.get('date') ?? '';
+const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? new Date(`${rawDate}T00:00:00Z`) : null;
+const date = parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === rawDate ? rawDate : '';
 
 const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(lang);
 const words = fold(q).split(/\s+/).filter(Boolean);
@@ -29,6 +31,7 @@ let matches = index.polls.filter((p) => {
   // Only the chosen language (English by default), or every translation shows up.
   if (!p.text[lang] && q !== String(p.id)) return false;
   const text = textFor(p, lang);
+  if (!text) return false;
   const hay = fold(`${p.id} ${text.q} ${text.a} ${text.b}`);
   return words.every((w) => hay.includes(w));
 });
@@ -41,6 +44,7 @@ const pages = Math.max(1, Math.ceil(matches.length / size));
 const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('page'))) || 1));
 const pageLink = (p) => {
   const next = new URLSearchParams(params);
+  next.delete('save');
   next.set('page', String(p));
   return `?${next}`;
 };

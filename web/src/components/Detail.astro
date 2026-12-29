@@ -55,7 +55,9 @@ const rows = ([[s.male, male], [s.female, female]] as const).map(([name, [a, b]]
     tip.replaceChildren(...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
     tip.hidden = false;
     tip.style.left = `${Math.max(4, Math.min(x - tip.offsetWidth / 2, document.documentElement.clientWidth - tip.offsetWidth - 4))}px`;
-    tip.style.top = `${y - tip.offsetHeight - 8}px`;
+    const above = y - tip.offsetHeight - 8;
+    const top = above < 4 ? Math.min(bar.getBoundingClientRect().bottom + 8, document.documentElement.clientHeight - tip.offsetHeight - 4) : above;
+    tip.style.top = `${Math.max(4, top)}px`;
   };
   document.querySelectorAll<HTMLElement>('.bar[data-total]').forEach((bar) => {
     const { left, right, total, at, extra } = bar.dataset as Record<string, string>;

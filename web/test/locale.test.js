@@ -57,3 +57,11 @@ test('search drops the same round asked of other countries', () => {
   const polls = [poll(1, '2010-09-07', [1]), poll(2, '2010-09-06', [49], 'jam ?'), poll(3, '2010-09-06', [2]), poll(4, '2012-01-01', [1])];
   assert.deepEqual(unrepeated(polls, 'en', 49).map((p) => p.id), [2, 4]);
 });
+test('respects Accept-Language quality weights and ignores q=0', () => {
+  assert.equal(detect(request('fr;q=0.5,de;q=0.9'), available).lang, 'de');
+  assert.equal(detect(request('fr;q=0,es;q=0.8'), available).lang, 'es');
+});
+test('unrepeated tolerates polls with empty text', () => {
+  const polls = [{ id: 1, open: '2020-01-01', countries: [49], worldwide: false, text: {} }];
+  assert.deepEqual(unrepeated(polls, 'en', 49).map((p) => p.id), [1]);
+});

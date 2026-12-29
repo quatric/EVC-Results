@@ -14,7 +14,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
 	"evc/internal/build"
@@ -31,12 +34,10 @@ type syncer struct {
 	days   int
 }
 
-var errMissing = errors.New("not published")
-
 // get fetches path and saves it only if valid accepts the bytes. WiiLink answers
 // unknown paths with a 200 placeholder page, so validation is what detects them.
 func (s *syncer) get(ctx context.Context, path string, valid func([]byte) error) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.base, "/")+"/"+path, nil)
 	if err != nil {
 		return false, err
 	}
@@ -58,14 +59,41 @@ func (s *syncer) get(ctx context.Context, path string, valid func([]byte) error)
 	if valid(body) != nil {
 		return false, nil
 	}
-	file := filepath.Join(s.mirror, filepath.FromSlash(path))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+	cleanMirror, err := filepath.Abs(s.mirror)
+	if err != nil {
 		return false, err
 	}
-	if err := os.WriteFile(file+".tmp", body, 0o644); err != nil {
+	file := filepath.Join(cleanMirror, filepath.FromSlash(path))
+	if !strings.HasPrefix(file, cleanMirror+string(os.PathSeparator)) {
+		return false, fmt.Errorf("invalid path: %s", path)
+	}
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return false, err
 	}
-	return true, os.Rename(file+".tmp", file)
+	tmp, err := os.CreateTemp(dir, ".evc-*.tmp")
+	if err != nil {
+		return false, err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(body); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return false, err
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		os.Remove(tmpName)
+		return false, err
+	}
+	if err := os.Rename(tmpName, file); err != nil {
+		os.Remove(tmpName)
+		return false, err
+	}
+	return true, nil
 }
 
 func isPack(b []byte) error { _, err := pack.Decode(b); return err }
@@ -134,8 +162,15 @@ func main() {
 	every := flag.Duration("every", time.Hour, "watch interval")
 	flag.Parse()
 
+	if *days < 0 {
+		log.Fatal("days must be non-negative")
+	}
+	if *every <= 0 {
+		log.Fatal("every must be positive")
+	}
 	s := &syncer{&http.Client{Timeout: 30 * time.Second}, *base, *mirror, *days}
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	mirrors := []build.Mirror{
 		{Name: "nintendo", Dir: *archive},
 		{Name: "wiilink", Dir: *mirror, Ordered: true},
@@ -156,11 +191,17 @@ func main() {
 	case "sync":
 		err = once()
 	case "watch":
+		ticker := time.NewTicker(*every)
+		defer ticker.Stop()
 		for {
-			if err := once(); err != nil {
+			if err := once(); err != nil && !errors.Is(err, context.Canceled) {
 				log.Print(err)
 			}
-			time.Sleep(*every)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
 		}
 	default:
 		err = errors.New("usage: evc [flags] build|sync|watch")

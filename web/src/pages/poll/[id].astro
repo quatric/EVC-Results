@@ -10,7 +10,8 @@ import { t, genres, unit } from '../../lib/i18n.js';
 
 const { lang } = Astro.locals;
 const s = t(lang);
-const poll = await getPoll(Astro.params.id);
+const rawPoll = await getPoll(Astro.params.id);
+const poll = rawPoll && rawPoll.text && Object.keys(rawPoll.text).length ? rawPoll : null;
 if (!poll) Astro.response.status = 404;
 const index = await getIndex();
 const text = poll && textFor(poll, lang);
@@ -37,20 +38,22 @@ const sections = [
 
 const countries = (world?.countries ?? [])
   .map((c) => ({ ...c, name: c.names[lang] ?? c.names.en ?? Object.values(c.names)[0] ?? '?' }))
-  .sort((a, b) => a.name.localeCompare(b.name, lang));
+  .sort((a, b) => a.name.localeCompare(b.name, lang))
+  .map((c, idx) => ({ ...c, _idx: idx }));
 // In a worldwide poll people predict the worldwide winner, so that is the answer
 // each country's predictions are scored against. Ties have no winner.
 const worldVotes = world ? sum(world.male, world.female) : [0, 0];
 const winner = worldVotes[0] === worldVotes[1] ? null : worldVotes[0] > worldVotes[1] ? 0 : 1;
 const scored = winner === null ? [] : countries
   .filter((c) => c.predictions && c.predictions[0] + c.predictions[1] > 0)
-  .map((c) => ({ name: c.name, votes: c.votes, predictions: c.predictions!, share: split(...c.predictions!)[winner] }));
+  .map((c) => ({ _idx: c._idx, name: c.name, votes: c.votes, predictions: c.predictions!, share: split(...c.predictions!)[winner] }));
+const shareByIdx = new Map(scored.map((x) => [x._idx, x.share]));
 // What the sort menu orders each row by; countries without predictions go last.
-const keys = (c: { name: string; votes: [number, number] }) => ({
-  'data-name': countries.findIndex((x) => x.name === c.name),
+const keys = (c: { _idx: number; votes: [number, number] }) => ({
+  'data-name': c._idx,
   'data-result': split(...c.votes)[0],
   'data-second': split(...c.votes)[1],
-  'data-accuracy': scored.find((x) => x.name === c.name)?.share ?? -1,
+  'data-accuracy': shareByIdx.get(c._idx) ?? -1,
 });
 const hereName = isoOf(Astro.locals.country) && countryName(Astro.locals.country, 'en');
 
@@ -66,7 +69,7 @@ const summarise = (place: string, votes: [number, number]) => {
     place, date: day(poll.open), a: oneLine(text.a), b: oneLine(text.b),
     pa: percent(a), pb: percent(b), n: n.format(votes[0] + votes[1]),
   };
-  return s.summary.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+  return s.summary.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 };
 const summaries = !poll ? [] : [
   national && { key: 'nat', place: countryName(country, lang), votes: sum(national.male, national.female) },

@@ -3,6 +3,7 @@ package build
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"io/fs"
@@ -285,7 +286,7 @@ func Run(mirrors []Mirror, out string) error {
 		if c := b.Open.Compare(a.Open); c != 0 {
 			return c
 		}
-		return int(b.ID) - int(a.ID)
+		return cmp.Compare(b.ID, a.ID)
 	})
 	log.Printf("build: %d files (%d not packs, %d bad records skipped), %d polls, %d countries, %d maps, %d regional tallies unplaced",
 		len(files), bad, skipped, len(index.Polls), len(index.Countries), len(index.Maps), unplaced)
@@ -403,6 +404,9 @@ func writeMap(mirrors []Mirror, out string, code int, version uint8, seeds map[i
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
+		if id <= 0 || id > 255 {
+			continue
+		}
 		for _, s := range seeds[id] {
 			m.Fill(pixels, s, byte(id))
 		}
@@ -438,9 +442,27 @@ func writeJSON(path string, v any) error {
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
 		return nil
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".evc-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }

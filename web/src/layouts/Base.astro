@@ -52,7 +52,8 @@ const kept = [...Astro.url.searchParams].filter(([k]) => !['lang', 'country', 'p
       const apply = () => {
         const theme = choice || preferred();
         document.documentElement.dataset.theme = theme;
-        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#10bcda' : '#14e0fb';
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = theme === 'dark' ? '#10bcda' : '#14e0fb';
         document.querySelector('.theme')?.setAttribute('aria-pressed', String(theme === 'dark'));
       };
       apply();

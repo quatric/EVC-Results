@@ -150,7 +150,7 @@ func decompress(d []byte) ([]byte, error) {
 			if back > len(out) {
 				return nil, errors.New("pack: bad back reference")
 			}
-			for ; length > 0; length-- {
+			for ; length > 0 && len(out) < size; length-- {
 				out = append(out, out[len(out)-back])
 			}
 		}
@@ -165,7 +165,7 @@ type reader struct {
 }
 
 func (r *reader) bytes(off, n int) []byte {
-	if r.err == nil && (off < 0 || n < 0 || off+n > len(r.d)) {
+	if r.err == nil && (off < 0 || n < 0 || off > len(r.d) || n > len(r.d)-off) {
 		r.err = fmt.Errorf("pack: read of %d at %d past end %d", n, off, len(r.d))
 	}
 	if r.err != nil {
@@ -228,6 +228,9 @@ func Parse(d []byte) (*Pack, error) {
 	nrdCount, detail, positions := r.u16(0x28), r.off(0x2a), r.off(0x30)
 	wrCount, wr := int(r.u8(0x34)), r.off(0x35)
 	wrdCount, wrd, names := r.u16(0x39), r.off(0x3b), r.off(0x41)
+	if r.err != nil {
+		return nil, r.err
+	}
 
 	questions := func(count, table int, worldwide bool) {
 		for i := range count {
@@ -329,6 +332,9 @@ func Parse(d []byte) (*Pack, error) {
 				c.First, c.Second = r.split(e+4), r.split(e+12)
 				nameCount, nameFirst := int(r.u8(e+21)), r.off(e+22)
 				for k := range nameCount {
+					if r.err != nil {
+						break
+					}
 					n := names + 5*(nameFirst+k)
 					if code := int(r.u8(n)); code < len(Languages) {
 						c.Names[Languages[code]] = r.str(r.off(n + 1))
@@ -372,6 +378,9 @@ func (m *Map) set(x, y int) bool { return m.Mask[y*32+x/8]>>(7-x%8)&1 == 1 }
 // Fill writes id into dst (256x256) for every pixel reachable from the seed,
 // the same four-way flood fill the channel runs.
 func (m *Map) Fill(dst []byte, seed [2]uint8, id byte) {
+	if len(dst) < 256*256 || len(m.Mask) < 0x2000 {
+		return
+	}
 	stack := [][2]int{{int(seed[0]), int(seed[1])}}
 	for len(stack) > 0 {
 		p := stack[len(stack)-1]

@@ -6,7 +6,8 @@ const root = path.resolve(process.env.DATA_DIR || '../data/site');
 const cache = new Map();
 
 async function load(file) {
-  const full = path.join(root, file);
+  const full = path.resolve(root, file);
+  if (!full.startsWith(root + path.sep)) return null;
   let info;
   try {
     info = await stat(full);
@@ -15,7 +16,12 @@ async function load(file) {
   }
   const hit = cache.get(full);
   if (hit?.mtime === info.mtimeMs) return hit.value;
-  const value = JSON.parse(await readFile(full, 'utf8'));
+  let value;
+  try {
+    value = JSON.parse(await readFile(full, 'utf8'));
+  } catch {
+    return hit?.value ?? null;
+  }
   if (cache.size > 500) cache.delete(cache.keys().next().value);
   cache.set(full, { mtime: info.mtimeMs, value });
   return value;

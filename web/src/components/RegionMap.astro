@@ -91,16 +91,25 @@ const data = Object.fromEntries(rows.map((r) => [r.id, {
 
   class RegionMap extends HTMLElement {
     async connectedCallback() {
-      const canvas = this.querySelector('canvas')!;
-      const tip = this.querySelector<HTMLElement>('.tip')!;
-      const info = JSON.parse(this.dataset.regions!);
-      const res = await fetch(this.dataset.src!);
-      if (!res.ok) return;
-      const map = await res.json();
-      const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-      const ids = bytes(map.regions);
-      const ink = bytes(map.outline);
-      const ctx = canvas.getContext('2d')!;
+      const canvas = this.querySelector('canvas');
+      const tip = this.querySelector<HTMLElement>('.tip');
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !tip || !ctx || !this.dataset.src || !this.dataset.regions) return;
+      let info: Record<string, { color: string; text: string[] }>;
+      let ids: Uint8Array;
+      let ink: Uint8Array;
+      try {
+        info = JSON.parse(this.dataset.regions);
+        const res = await fetch(this.dataset.src);
+        if (!res.ok || !this.isConnected) return;
+        const map = await res.json();
+        const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+        ids = bytes(map.regions);
+        ink = bytes(map.outline);
+      } catch {
+        return;
+      }
+      if (!this.isConnected || ids.length !== 256 * 256 || ink.length !== (256 * 256) / 2) return;
       const image = ctx.createImageData(1024, 1024);
       const { area, land, line: stroke } = smooth(ids, ink);
       const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -129,7 +138,7 @@ const data = Object.fromEntries(rows.map((r) => [r.id, {
         if (!row) return;
         tip.replaceChildren(...row.text.map((line: string) => Object.assign(document.createElement('div'), { textContent: line })));
         tip.style.left = `${Math.max(0, Math.min(x + 12, this.clientWidth - tip.offsetWidth))}px`;
-        tip.style.top = `${y + 12}px`;
+        tip.style.top = `${Math.max(0, Math.min(y + 12, this.clientHeight - tip.offsetHeight))}px`;
       };
 
       // Small states are a few pixels wide, so look around the pointer too.

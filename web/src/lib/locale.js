@@ -58,8 +58,15 @@ const spoken = {
 export function detect({ query, cookies, headers, geo }, available) {
   const accepted = (headers.get('accept-language') ?? '')
     .split(',')
-    .map((part) => part.split(';')[0].trim())
-    .filter(Boolean);
+    .map((part, idx) => {
+      const [tag, ...rest] = part.trim().split(';');
+      const qParam = rest.find((p) => p.trim().startsWith('q='));
+      const q = qParam ? Number(qParam.split('=')[1]) : 1;
+      return { tag: tag.trim(), q: Number.isFinite(q) ? q : 0, idx };
+    })
+    .filter((entry) => entry.tag && entry.q > 0)
+    .sort((a, b) => b.q - a.q || a.idx - b.idx)
+    .map((entry) => entry.tag);
   const supported = (l) => Object.hasOwn(LANGS, l);
   const browser = accepted.map((t) => t.slice(0, 2).toLowerCase()).filter(supported);
   const local = Object.hasOwn(spoken, geo ?? '') ? spoken[geo] : null;
@@ -70,6 +77,7 @@ export function detect({ query, cookies, headers, geo }, available) {
 
   const byIso = new Map(available.map((code) => [isoOf(code), code]));
   const chosen = [query.get('country'), cookies.get('country')?.value]
+    .filter((v) => v !== null && v !== undefined && v !== '')
     .map(Number)
     .find((code) => available.includes(code));
   const guesses = [
@@ -97,7 +105,12 @@ export function unrepeated(polls, lang, country) {
   const kept = [];
   const last = new Map();
   for (const poll of polls) {
-    const { q, a, b } = textFor(poll, lang);
+    const text = textFor(poll, lang);
+    if (!text) {
+      kept.push(poll);
+      continue;
+    }
+    const { q, a, b } = text;
     const key = `${poll.worldwide}|${[q, a, b].map((v) => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('|')}`;
     const i = last.get(key);
     if (i !== undefined && Math.abs(Date.parse(poll.open) - Date.parse(kept[i].open)) <= 7 * 86400000) {
