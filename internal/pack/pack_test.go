@@ -85,3 +85,13 @@ func TestNintendoCountryRowsAreVotesAndPredictions(t *testing.T) {
 		t.Errorf("country predictions %v, world %v", predictions, w.Predictions)
 	}
 }
+
+func TestAddMinutesNoOverflow(t *testing.T) {
+	got := addMinutes(epoch, 200_000_000)
+	if !got.After(epoch) {
+		t.Fatalf("expected date after epoch, got %v", got)
+	}
+	if diff := got.Sub(addMinutes(epoch, 199_999_999)); diff != 60*1e9 {
+		t.Fatalf("expected 1 minute step, got %v", diff)
+	}
+}

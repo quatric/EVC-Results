@@ -37,7 +37,7 @@ const sections = [
 ].filter(Boolean);
 
 const countries = (world?.countries ?? [])
-  .map((c) => ({ ...c, name: c.names[lang] ?? c.names.en ?? Object.values(c.names)[0] ?? '?' }))
+  .map((c) => ({ ...c, name: c.names?.[lang] ?? c.names?.en ?? Object.values(c.names ?? {})[0] ?? '?' }))
   .sort((a, b) => a.name.localeCompare(b.name, lang))
   .map((c, idx) => ({ ...c, _idx: idx }));
 // In a worldwide poll people predict the worldwide winner, so that is the answer
@@ -196,7 +196,7 @@ const jsonLd = poll ? {
                   ? `♂ ${n.format(c.male[0] + c.male[1])} · ♀ ${n.format(c.female[0] + c.female[1])}`
                   : c.predictions ? `${s.predictions}: ${n.format(c.predictions[0])} / ${n.format(c.predictions[1])}` : undefined;
                 return (
-                  <div class:list={['gauge', { here: c.names.en === hereName }]} {...keys(c)}>
+                  <div class:list={['gauge', { here: c.names?.en === hereName }]} {...keys(c)}>
                     <p class="head-row"><span>{c.name}</span></p>
                     <div class:list={['bar', { empty: total === 0 }]} tabindex="0" role="img"
                       aria-label={`${c.name}: ${text.a} ${n.format(c.votes[0])} (${percent(p[0])}), ${text.b} ${n.format(c.votes[1])} (${percent(p[1])})`}

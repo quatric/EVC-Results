@@ -29,7 +29,7 @@ let matches = index.polls.filter((p) => {
   if (scope && (scope === 'worldwide') !== p.worldwide) return false;
   if (!words.length) return true;
   // Only the chosen language (English by default), or every translation shows up.
-  if (!p.text[lang] && q !== String(p.id)) return false;
+  if (!p.text?.[lang] && q !== String(p.id)) return false;
   const text = textFor(p, lang);
   if (!text) return false;
   const hay = fold(`${p.id} ${text.q} ${text.a} ${text.b}`);

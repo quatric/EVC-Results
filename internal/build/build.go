@@ -130,6 +130,9 @@ func sources(m Mirror) ([]source, error) {
 			return nil
 		}
 		code, _ := strconv.Atoi(parts[0])
+		if parts[0] != "world" && code == 0 {
+			return nil
+		}
 		switch {
 		case len(parts) == 2 && parts[1] == "voting.bin":
 			out = append(out, source{m, path, code, "9999"})

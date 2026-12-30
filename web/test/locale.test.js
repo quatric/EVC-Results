@@ -65,3 +65,11 @@ test('unrepeated tolerates polls with empty text', () => {
   const polls = [{ id: 1, open: '2020-01-01', countries: [49], worldwide: false, text: {} }];
   assert.deepEqual(unrepeated(polls, 'en', 49).map((p) => p.id), [1]);
 });
+test('Accept-Language handles uppercase Q and rejects q > 1', () => {
+  assert.equal(detect(request('fr;Q=0.5,de;Q=0.9'), available).lang, 'de');
+  assert.equal(detect(request('fr;q=2.0,es;q=0.5'), available).lang, 'es');
+});
+test('unrepeated tolerates missing answer fields', () => {
+  const polls = [{ id: 1, open: '2020-01-01', countries: [49], worldwide: false, text: { en: { q: 'Test?' } } }];
+  assert.deepEqual(unrepeated(polls, 'en', 49).map((p) => p.id), [1]);
+});

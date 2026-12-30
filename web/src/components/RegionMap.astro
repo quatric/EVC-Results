@@ -153,6 +153,7 @@ const data = Object.fromEntries(rows.map((r) => [r.id, {
       };
       const onPointer = (e: PointerEvent) => {
         const box = canvas.getBoundingClientRect();
+        if (!box.width || !box.height) return;
         const id = regionAt(Math.floor(((e.clientX - box.left) / box.width) * 256), Math.floor(((e.clientY - box.top) / box.height) * 256));
         show(id, e.clientX - box.left + canvas.offsetLeft, e.clientY - box.top + canvas.offsetTop);
       };

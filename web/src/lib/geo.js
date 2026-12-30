@@ -44,7 +44,7 @@ function lookup(ip) {
  */
 export function geoCountry(headers, clientAddress) {
   for (const name of ['cf-ipcountry', 'x-vercel-ip-country', 'cloudfront-viewer-country']) {
-    const code = headers.get(name)?.toUpperCase();
+    const code = headers.get(name)?.trim().toUpperCase();
     if (/^[A-Z]{2}$/.test(code ?? '') && code !== 'XX') return code;
   }
   const addresses = [

@@ -10,6 +10,7 @@ test('looks up public addresses offline', () => {
 });
 test('prefers a CDN country header', () => {
   assert.equal(geoCountry(headers({ 'cf-ipcountry': 'JP' }), '8.8.8.8'), 'JP');
+  assert.equal(geoCountry(headers({ 'cf-ipcountry': ' jp ' }), '8.8.8.8'), 'JP');
 });
 test('private, missing and junk addresses give nothing', () => {
   for (const ip of ['127.0.0.1', '::1', '192.168.1.5', 'junk', undefined]) assert.equal(geoCountry(headers(), ip), null);

@@ -52,9 +52,13 @@ func (s *syncer) get(ctx context.Context, path string, valid func([]byte) error)
 	if res.StatusCode != http.StatusOK {
 		return false, fmt.Errorf("%s: %s", path, res.Status)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	const maxBody = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
 		return false, err
+	}
+	if len(body) > maxBody {
+		return false, fmt.Errorf("%s: response too large (> %d bytes)", path, maxBody)
 	}
 	if valid(body) != nil {
 		return false, nil
@@ -101,7 +105,7 @@ func isMap(b []byte) error  { _, err := pack.ParseMap(b); return err }
 
 func (s *syncer) have(path string) bool {
 	info, err := os.Stat(filepath.Join(s.mirror, filepath.FromSlash(path)))
-	return err == nil && info.Size() > 0
+	return err == nil && !info.IsDir() && info.Size() > 0
 }
 
 // run asks for today's voting.bin everywhere, then for dated files of the last
@@ -168,7 +172,26 @@ func main() {
 	if *every <= 0 {
 		log.Fatal("every must be positive")
 	}
-	s := &syncer{&http.Client{Timeout: 30 * time.Second}, *base, *mirror, *days}
+	s := &syncer{
+		client: &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 {
+					return fmt.Errorf("too many redirects")
+				}
+				if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+					return fmt.Errorf("disallowed redirect scheme: %s", req.URL.Scheme)
+				}
+				if req.URL.Host != via[0].URL.Host {
+					return fmt.Errorf("disallowed redirect host: %s", req.URL.Host)
+				}
+				return nil
+			},
+		},
+		base:   *base,
+		mirror: *mirror,
+		days:   *days,
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	mirrors := []build.Mirror{

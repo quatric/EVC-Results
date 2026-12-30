@@ -3,7 +3,7 @@ import { getIndex } from '../lib/data.js';
 export async function GET({ site, url }) {
   const base = (site ?? url).origin;
   const { polls, countries, generated } = await getIndex();
-  const recent = polls.filter((p) => p.text.en && Date.parse(p.close) < Date.now()).slice(0, 25);
+  const recent = polls.filter((p) => p.text?.en && Date.parse(p.close) < Date.now()).slice(0, 25);
   const body = `# Everybody Votes Channel Results
 
 > Unofficial archive of polls and results from the Wii's Everybody Votes Channel: Nintendo's original service (2007-2013) and WiiLink's revival. Not affiliated with Nintendo or WiiLink.

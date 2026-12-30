@@ -60,9 +60,9 @@ export function detect({ query, cookies, headers, geo }, available) {
     .split(',')
     .map((part, idx) => {
       const [tag, ...rest] = part.trim().split(';');
-      const qParam = rest.find((p) => p.trim().startsWith('q='));
+      const qParam = rest.find((p) => p.trim().toLowerCase().startsWith('q='));
       const q = qParam ? Number(qParam.split('=')[1]) : 1;
-      return { tag: tag.trim(), q: Number.isFinite(q) ? q : 0, idx };
+      return { tag: tag.trim(), q: Number.isFinite(q) && q <= 1 ? q : 0, idx };
     })
     .filter((entry) => entry.tag && entry.q > 0)
     .sort((a, b) => b.q - a.q || a.idx - b.idx)
@@ -90,10 +90,10 @@ export function detect({ query, cookies, headers, geo }, available) {
 }
 
 /** A poll's text in the wanted language, falling back to English or whatever exists. */
-export const textFor = (poll, lang) => poll.text[lang] ?? poll.text.en ?? Object.values(poll.text)[0];
+export const textFor = (poll, lang) => poll.text?.[lang] ?? poll.text?.en ?? Object.values(poll.text ?? {})[0];
 
 /** The language textFor() actually gives, so the page can label it. */
-export const textLang = (poll, lang) => (poll.text[lang] ? lang : poll.text.en ? 'en' : Object.keys(poll.text)[0]);
+export const textLang = (poll, lang) => (poll.text?.[lang] ? lang : poll.text?.en ? 'en' : Object.keys(poll.text ?? {})[0]);
 
 /**
  * Drop search repeats: one round often put the same question to several groups
@@ -111,7 +111,7 @@ export function unrepeated(polls, lang, country) {
       continue;
     }
     const { q, a, b } = text;
-    const key = `${poll.worldwide}|${[q, a, b].map((v) => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('|')}`;
+    const key = `${poll.worldwide}|${[q, a, b].map((v) => (v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('|')}`;
     const i = last.get(key);
     if (i !== undefined && Math.abs(Date.parse(poll.open) - Date.parse(kept[i].open)) <= 7 * 86400000) {
       if (poll.countries?.includes(country) && !kept[i].countries?.includes(country)) kept[i] = poll;

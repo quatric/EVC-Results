@@ -60,7 +60,7 @@ const kept = [...Astro.url.searchParams].filter(([k]) => !['lang', 'country', 'p
       system.addEventListener('change', apply);
       document.addEventListener('DOMContentLoaded', apply);
       document.addEventListener('click', (e) => {
-        if (!e.target.closest('.theme')) return;
+        if (!(e.target instanceof Element) || !e.target.closest('.theme')) return;
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
         // Picking the system's own theme goes back to following it.
         choice = next === preferred() ? null : next;

@@ -64,6 +64,7 @@ const rows = ([[s.male, male], [s.female, female]] as const).map(([name, [a, b]]
     const tail = extra ? [total, extra] : [total];
     const point = (e: PointerEvent) => {
       const box = bar.getBoundingClientRect();
+      if (!box.width) return;
       show(bar, [(e.clientX - box.left) / box.width < Number(at) ? left : right, ...tail], e.clientX, box.top);
     };
     bar.addEventListener('pointermove', point);

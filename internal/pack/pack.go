@@ -19,6 +19,13 @@ const (
 
 var epoch = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// addMinutes splits minutes into days and remainder to avoid int64 nanosecond
+// overflow in time.Duration for large uint32 timestamps.
+func addMinutes(base time.Time, mins uint32) time.Time {
+	const minsPerDay = 24 * 60
+	return base.AddDate(0, 0, int(mins/minsPerDay)).Add(time.Duration(mins%minsPerDay) * time.Minute)
+}
+
 // Languages is indexed by the pack's language code.
 var Languages = []string{"ja", "en", "de", "fr", "es", "it", "nl", "pt", "fr-CA"}
 
@@ -242,8 +249,8 @@ func Parse(d []byte) (*Pack, error) {
 					ID:        r.u32(at),
 					Genre:     r.u8(at + 4),
 					Subgenre:  r.u8(at + 5),
-					Open:      epoch.Add(time.Duration(r.u32(at+6)) * time.Minute),
-					Close:     epoch.Add(time.Duration(r.u32(at+10)) * time.Minute),
+					Open:      addMinutes(epoch, r.u32(at+6)),
+					Close:     addMinutes(epoch, r.u32(at+10)),
 					Worldwide: worldwide,
 					Text:      map[string]Text{},
 				}
@@ -252,7 +259,14 @@ func Parse(d []byte) (*Pack, error) {
 			if !ok {
 				continue
 			}
-			for j := first; j < first+languages && j < contentCount; j++ {
+			if first < 0 || first >= contentCount {
+				continue
+			}
+			end := contentCount
+			if languages < contentCount-first {
+				end = first + languages
+			}
+			for j := first; j < end; j++ {
 				p.record(d, func(r *reader) {
 					e := content + 13*j
 					code := int(r.u8(e))
@@ -289,14 +303,23 @@ func Parse(d []byte) (*Pack, error) {
 			// A region that cannot be read stays as an empty placeholder so the
 			// ones after it keep their positions.
 			p.record(d, func(r *reader) {
-				if first+j >= nrdCount {
+				if first < 0 || first >= nrdCount || j >= nrdCount-first {
 					r.fail("region detail %d of %d", first+j, nrdCount)
 					return
 				}
 				e := detail + 13*(first+j)
 				reg.Votes = r.split(e)
 				seeds, start := int(r.u8(e+8)), r.off(e+9)
+				if start < 0 {
+					r.fail("region seeds offset %d", start)
+					return
+				}
 				for k := range seeds {
+					if start > len(d)/2 || k > len(d)/2-start {
+						r.fail("region seed %d past end", start+k)
+						reg.Seeds = nil
+						return
+					}
 					b := r.bytes(positions+2*(start+k), 2)
 					if r.err != nil {
 						reg.Seeds = nil
@@ -324,15 +347,23 @@ func Parse(d []byte) (*Pack, error) {
 			c := Country{Names: map[string]string{}}
 			// Some WiiLink results name countries although the table is empty.
 			ok := p.record(d, func(r *reader) {
-				if first+j >= wrdCount {
+				if first < 0 || first >= wrdCount || j >= wrdCount-first {
 					r.fail("country detail %d of %d", first+j, wrdCount)
 					return
 				}
 				e := wrd + 26*(first+j)
 				c.First, c.Second = r.split(e+4), r.split(e+12)
 				nameCount, nameFirst := int(r.u8(e+21)), r.off(e+22)
+				if nameFirst < 0 {
+					r.fail("country name offset %d", nameFirst)
+					return
+				}
 				for k := range nameCount {
 					if r.err != nil {
+						break
+					}
+					if nameFirst > len(d)/5 || k > len(d)/5-nameFirst {
+						r.fail("country name %d past end", nameFirst+k)
 						break
 					}
 					n := names + 5*(nameFirst+k)
