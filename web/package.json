@@ -13,5 +13,10 @@
     "@ip-location-db/geo-whois-asn-country-mmdb": "^2.3.2026061719",
     "astro": "^7.5.5",
     "mmdb-lib": "^3.0.5"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.2",
+    "css-select": "^7.0.0"
   }
 }
